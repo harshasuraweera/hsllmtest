@@ -60,6 +60,10 @@ def main(argv=None):
         "--version", action="version", version="%(prog)s " + version("hsllmtest")
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    diff = commands.add_parser("compare", help="Compare saved run.json files")
+    diff.add_argument("runs", nargs="+", metavar="LABEL=PATH")
+    diff.add_argument("-o", "--output", default="results/comparison.html")
+    diff.add_argument("--title", default="Run comparison")
     create = commands.add_parser(
         "init", help="Create an editable project in this directory or a new folder"
     )
@@ -81,6 +85,15 @@ def main(argv=None):
 
         return generate(args[1:])
     parsed = parser.parse_args(args)
+    if parsed.command == "compare":
+        from .compare import compare
+
+        try:
+            compare(parsed.runs, parsed.output, parsed.title)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            parser.error(str(exc))
+        print("Comparison saved to", parsed.output)
+        return 0
     if parsed.command == "metrics":
         from .metrics import GROUPS, METRICS
 

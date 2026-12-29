@@ -22,7 +22,7 @@ hsllmtest test --target replay
 
 One failure is intentional. The answer says 30 days while the retrieved document says 14. The evidence check passes because the quote is genuine. The exact answer check catches the error.
 
-**Upgrading from 0.1** — Existing files are preserved. Run `hsllmtest init new-suite` in the parent directory and move your reviewed cases and custom adapters into the new structure. Keep the new conftest.py and generated spec to enable the suite options. Reapply custom specs using `from hsllmtest import expect`. Update old requirements pins to `hsllmtest~=0.2.0`.
+**Upgrading from 0.1** — Existing files are preserved. Run `hsllmtest init new-suite` in the parent directory and move your reviewed cases and custom adapters into the new structure. Keep the new conftest.py and generated spec to enable the suite options. Reapply custom specs using `from hsllmtest import expect`. Update old requirements pins to `hsllmtest~=0.3.0`.
 
 ## Connect your application
 
@@ -150,3 +150,17 @@ Install `pip install '.[test]'` in a checkout and run `python -m pytest -q`. Pus
 | Measure retrieval | [`hsrank`](https://pypi.org/project/hsrank/) | Check the order and coverage of retrieved IDs |
 | Check an answer | [`hseval`](https://pypi.org/project/hseval/) | Verify a response inside your Python code |
 | Run a test suite | [`hsllmtest`](https://pypi.org/project/hsllmtest/) | Connect a system, run cases and inspect failures |
+
+## Compare two or more runs
+
+Save each results/run.json before starting the next run. Use the same questions and references. Add --include-docs to test commands only when it is safe to share retrieved text.
+
+```sh
+hsllmtest test
+cp results/run.json baseline.json
+hsllmtest test --target replay
+# The starter replay intentionally fails one answer.
+hsllmtest compare Baseline=baseline.json Replay=results/run.json
+```
+
+Open **results/comparison.html** to compare mean scores, pass counts, answers and judge explanations. Select a case ID to inspect its evidence. Use --title and -o to customize the heading and destination. Comparison runs locally and accepts saved 0.2 reports. Match case IDs, questions and reference answers. Duplicate or unscored cases stop comparison. A missing metric is marked incomplete. Scores use a 0–1 scale. Compare runs with the same judge and thresholds for a controlled experiment.
