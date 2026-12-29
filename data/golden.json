@@ -1,0 +1,16 @@
+[
+  {
+    "question": "How many days of annual leave do employees get?",
+    "answer": "14 days",
+    "evidence": "Employees get 14 days of annual leave.",
+    "source": "policy.txt",
+    "chunk": 0
+  },
+  {
+    "question": "How many days of study leave do employees get?",
+    "answer": "3 days",
+    "evidence": "Employees receive 3 days of study leave.",
+    "source": "policy.txt",
+    "chunk": 0
+  }
+]
