@@ -1,0 +1,6 @@
+{
+  "regression": {"file": "data/golden.json", "metrics": ["exact", "evidence"]},
+  "smoke": {"file": "data/golden.json", "ids": ["case-1"], "metrics": ["exact"]},
+  "chat": {"file": "data/chat.json", "metrics": ["contains"]},
+  "quality": {"file": "data/golden.json", "metrics": ["rag", "context_precision", "context_recall"], "thresholds": {"faithfulness": 0.85, "context_relevancy": 0.7}}
+}

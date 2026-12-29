@@ -1,27 +1,21 @@
+"""Project fixtures. Change the response mapping in adapters.py."""
+import json
 from pathlib import Path
 
-import hsgolden
 import pytest
+from adapters import connect
+from hsllmtest.outputs import provider
 
-from adapters import DATA, connect
-
-
-def pytest_addoption(parser):
-    parser.addoption(
-        "--target", default="demo", choices=["demo", "api", "hsrag", "custom"]
-    )
-    parser.addoption("--golden", default=str(DATA / "golden.json"))
-    parser.addoption("--answers-only", action="store_true")
+pytest_plugins = ["hsllmtest.plugin"]
 
 
 @pytest.fixture(scope="session")
 def ask(pytestconfig):
-    return connect(pytestconfig.getoption("--target"))
-
-
-def pytest_generate_tests(metafunc):
-    if "golden" in metafunc.fixturenames:
-        cases = hsgolden.load(Path(metafunc.config.getoption("--golden")))
-        metafunc.parametrize(
-            "golden", cases.records, ids=[f"case-{i}" for i in range(1, len(cases) + 1)]
-        )
+    target = pytestconfig.getoption("--target")
+    if target == "replay":
+        path = pytestconfig.getoption("--responses") or "data/responses.json"
+        responses = json.loads(Path(path).read_text(encoding="utf-8"))
+        return responses.__getitem__
+    if target in ("openai", "gemini"):
+        return provider(target, pytestconfig.getoption("--model"))
+    return connect(target)

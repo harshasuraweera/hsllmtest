@@ -1,0 +1,10 @@
+"""Register one factory per metric. Use --metrics custom:strict in the CLI."""
+
+
+def strict():
+    from deepeval.metrics import ExactMatchMetric
+
+    return ExactMatchMetric()
+
+
+METRICS = {"strict": strict}

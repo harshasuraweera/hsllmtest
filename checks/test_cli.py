@@ -58,3 +58,47 @@ def test_generate(tmp_path):
 
 def test_missing_project(tmp_path):
     assert run(tmp_path, "test").returncode == 2
+
+
+def test_suites_and_replay(tmp_path):
+    import json
+
+    init(tmp_path)
+    assert run(tmp_path, "test", "--suite", "smoke", "-q").returncode == 0
+    report = tmp_path / "results/run.json"
+    assert len(json.loads(report.read_text())["cases"]) == 1
+    result = run(tmp_path, "test", "--target", "replay", "-q")
+    assert result.returncode == 1, result.stdout + result.stderr
+    rows = json.loads(report.read_text())["cases"]
+    assert rows[0]["answer"] == "30 days"
+    assert [r["passed"] for r in rows[0]["scores"]] == [False, True]
+    assert "chunks" not in rows[0]
+    assert run(tmp_path, "test", "--suite", "quality", "-q").returncode != 0
+    assert run(tmp_path, "test", "--tag", "missing").returncode != 0
+
+
+def test_custom_registry(tmp_path):
+    init(tmp_path)
+    result = run(
+        tmp_path, "test", "--suite", "smoke", "--metrics", "custom:strict", "-q"
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert "Exact Match" in (tmp_path / "results/index.html").read_text()
+
+
+def test_tags(tmp_path):
+    init(tmp_path)
+    (tmp_path / "custom.py").write_text('def ask(q): return "hello"')
+    result = run(
+        tmp_path,
+        "test",
+        "--suite",
+        "chat",
+        "--tag",
+        "translation",
+        "--target",
+        "custom",
+        "-q",
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert "1 passed" in result.stdout

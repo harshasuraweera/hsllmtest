@@ -1,80 +1,121 @@
 # HSLLMTest
 
-Generate an editable pytest project for testing LLM and RAG applications. Run reviewed questions against different systems with one adapter per integration. No browser or API key is needed for the demo.
+Run the same tests against a Python RAG pipeline, an HTTP endpoint, OpenAI, Google GenAI or saved responses. Keep integration code in one adapter, questions in JSON and thresholds in named suites. Inspect failures in a searchable report.
 
-[PyPI](https://pypi.org/project/hsllmtest/) · [GitHub](https://github.com/harshasuraweera/hsllmtest) · [Workflow](https://github.com/harshasuraweera/hsllmtest/actions/workflows/ci.yml)
+[PyPI](https://pypi.org/project/hsllmtest/) · [GitHub](https://github.com/harshasuraweera/hsllmtest) · [Builds](https://github.com/harshasuraweera/hsllmtest/actions/workflows/ci.yml)
 
-## Quick start
+## First run in an empty folder
 
-Use Python 3.11+ in an empty project directory.
+Python 3.11+. The demo needs no key.
 
 ```sh
-pip install hsllmtest
+pip install -U hsllmtest
 hsllmtest init
 hsllmtest test
 ```
 
-Expect two passing tests. Open `report.html` for the results or use `results.xml` in CI. To see one failure, change 14 to 30 in the fictional `data/policy.txt` while keeping the reviewed answers fixed.
-
-Use `hsllmtest init my-tests` to create a folder and then `cd my-tests`. Initialization preserves an existing .gitignore and stops on other template conflicts. If the console script is outside PATH, use `python -m hsllmtest` with the same commands.
-
-```text
-my-tests/
-├── adapters.py             # Connect your application here
-├── conftest.py             # Session fixture and case loading
-├── data/
-│   ├── golden.json         # Reviewed reference answers
-│   └── policy.txt          # Fictional source
-├── specs/test_golden.py    # One test per question
-├── pytest.ini              # Reports and discovery
-├── requirements.txt
-├── .gitignore
-└── README.md
-```
-
-## Switch systems
-
-| Target | Run | Setup |
-| --- | --- | --- |
-| Offline | `hsllmtest test` | No key |
-| HTTP | `hsllmtest test --target api` | Set RAG_URL and optionally RAG_TOKEN for HTTPS |
-| HSRag | `hsllmtest test --target hsrag` | Install `hsllmtest[rag]`, set GOOGLE_API_KEY and optionally RAG_FILE |
-| Python | `hsllmtest test --target custom` | Define a synchronous ask(question) in custom.py |
-
-HTTP sends a JSON object with a question field. Return JSON with an answer, evidence and docs, for example
-
-```json
-{"answer":"14 days","evidence":"14 days","docs":["Employees get 14 days of annual leave."]}
-```
-
-Edit the request and response mapping in `adapters.py` for different APIs. For a chat model, return a string from your custom adapter and use `--answers-only`. For example, with an existing app exporting a LangChain chat model
-
-```python
-# custom.py
-from my_app import chat
-
-
-def ask(question):
-    return chat.invoke(question).content
-```
-
-Only questions are passed to the system. Give it access to the underlying document separately. Remote providers may charge and receive your data. Keep secrets out of files and review failure reports before sharing them.
-
-## Maintain the test suite
+Open **results/index.html**. Both example questions should pass. Now try a saved wrong answer.
 
 ```sh
-hsllmtest generate policy.pdf --count 10
-# Review the questions, quotes and expected answers in draft.json first.
-hsllmtest test --target api --golden draft.json
+hsllmtest test --target replay
 ```
 
-Save the reviewed cases as `data/golden.json` to make them the default. Generate once per policy revision. To draft natural-language questions install `hsllmtest[gemini]`, set GOOGLE_API_KEY and add `--gemini` to generation.
+One failure is intentional. The answer says 30 days while the retrieved document says 14. The evidence check passes because the quote is genuine. The exact answer check catches the error.
 
-Add custom specifications in `specs/test_*.py`. Each test gets the same session-scoped connection. Assertions reuse the captured response.
+**Upgrading from 0.1** — Existing files are preserved. Run `hsllmtest init new-suite` in the parent directory and move your reviewed cases and custom adapters into the new structure. Keep the new conftest.py and generated spec to enable the suite options. Reapply custom specs using `from hsllmtest import expect`. Update old requirements pins to `hsllmtest~=0.2.0`.
+
+## Connect your application
+
+| Target | How to run | Setup |
+| --- | --- | --- |
+| REST | `hsllmtest test --target api` | Set RAG_URL and optionally RAG_TOKEN for HTTPS |
+| Direct RAG | `hsllmtest test --target custom` | Define ask(question) in custom.py |
+| HSRag | `hsllmtest test --target hsrag` | Set GOOGLE_API_KEY and optionally RAG_FILE |
+| OpenAI Responses | `hsllmtest test --target openai --model MODEL_ID` | Set OPENAI_API_KEY |
+| Google GenAI | `hsllmtest test --target gemini --model MODEL_ID` | Set GOOGLE_API_KEY |
+| Saved outputs | `hsllmtest test --target replay --responses data/responses.json` | JSON object keyed by exact question |
+| Local demo | `hsllmtest test` | Two fictional leave policy questions |
+
+Install `pip install 'hsllmtest[all]'` for all integrations. Smaller extras include `[openai]`, `[gemini]`, `[rag]` and `[deepeval]`. Replace MODEL_ID with an available model. OpenAI and Gemini default to the text-only chat suite. They receive only the question. The other targets default to regression. For existing endpoints edit the HTTP body and response mapping once in adapters.py. The default posts `{"question":"..."}` and accepts a JSON reply.
+
+For a direct Python integration, create **custom.py** in the generated folder.
+
+```python
+from my_app import rag
+
+def ask(question):
+    result = rag.invoke({"input": question})
+    return {
+        "answer": result["answer"],
+        "docs": result["context"],
+        "evidence": result["quote"],
+    }
+```
+
+If your object already returns an HSRag-style reply, simply use `ask = rag.ask`. Plain strings, OpenAI Responses and Chat Completions, Google GenAI text responses and LangChain messages work with text checks. Use `--answers-only` for exact answers. Return actual retrieved chunks in docs, retrieval_context or source_documents to run retrieval checks. Model-generated JSON text cannot supply retrieved chunks. Adapt streaming or asynchronous clients to one synchronous result.
+
+## Maintain cases and suites
+
+```sh
+hsllmtest suites
+hsllmtest test --suite smoke
+hsllmtest test --suite regression --case-id case-1
+hsllmtest test --target openai --model MODEL_ID --suite chat --tag translation
+hsllmtest generate policy.pdf --count 10
+```
+
+Review draft.json before adopting it. Keep reviewed data fixed across comparisons. Use `--golden path.json` to override a suite's file. Each case can have a stable ID and tags. Without an ID the position supplies case-1, case-2 and so on.
+
+```json
+[
+  {"id":"leave-01","tags":["hr","smoke"],"question":"How many days of annual leave?","answer":"14 days"}
+]
+```
+
+Save this as data/leave.json and add a named entry to **suites.json**. IDs and tags are optional. A tag list matches any of the listed tags. Unknown IDs and empty selections fail the run.
+
+```json
+{
+  "leave": {
+    "file": "data/leave.json",
+    "tags": ["hr"],
+    "metrics": ["exact", "faithfulness", "context_relevancy"],
+    "thresholds": {"faithfulness": 0.85}
+  }
+}
+```
+
+Run with `hsllmtest test --target api --suite leave --judge gemini:MODEL_ID`. Keep the original suites alongside this entry.
+
+## Choose the checks
+
+```sh
+hsllmtest metrics
+hsllmtest test --target api --metrics exact,evidence
+hsllmtest test --target custom --metrics rag --judge openai:MODEL_ID
+hsllmtest test --target api --suite quality --judge gemini:MODEL_ID
+```
+
+The target answers the question once per case. The judge scores the captured result. Judges may make several paid calls and transmit text to a provider. Review provider and DeepEval settings before testing private data.
+
+| Selection | What runs | Required information |
+| --- | --- | --- |
+| exact, contains | Case-insensitive comparisons with normalized whitespace | Reference answer |
+| evidence | Verbatim quote in one retrieved chunk | Evidence and documents |
+| rag | faithfulness, answer_relevancy, context_relevancy | Retrieved chunks for faithfulness and context |
+| retrieval | context_relevancy, context_precision, context_recall | Retrieved chunks and a reference answer for precision and recall |
+| safety | bias, toxicity | Answer |
+| hallucination | Contradiction against a reference context | A separate context array on the case |
+| summarization | DeepEval summarization | Source text as input and summary as output |
+
+Use individual names or presets. Quality adds context precision and recall to rag. Missing required fields fail the check. The judge verdict follows each metric's own threshold direction. Defaults are 0.7 for higher-is-better scores and 0.3 for lower-is-better scores. Reference quotes in the golden file never substitute for retrieved text.
+
+## Write assertions or extend DeepEval
+
+Add a file such as specs/test_leave.py in the generated project.
 
 ```python
 from hsllmtest import expect
-
 
 def test_leave(ask):
     question = "How many days of annual leave do employees get?"
@@ -82,10 +123,30 @@ def test_leave(ask):
     expect(reply).to_contain("14 days").to_have_evidence(question)
 ```
 
-The built-in golden spec compares the whole answer ignoring case and whitespace. Evidence checks require a literal substring in one returned chunk. Neither check establishes semantic correctness. Use `--answers-only` for the built-in spec to skip evidence checks. Pass pytest flags such as `hsllmtest test -k case-1 -v` to filter tests. The CLI returns pytest's exit code.
+For a response already in memory, use `expect(reply).to_pass("rag", question=question, judge="gemini:MODEL_ID")`. Use `hsllmtest.evaluate(question, reply, metrics="rag", judge=...)` to return results without assertions.
 
-[HSGolden](https://pypi.org/project/hsgolden/) generates the dataset and [HSEval](https://pypi.org/project/hseval/) checks the retrieved evidence.
+For other DeepEval single-turn metrics, register a factory in **metric_registry.py**. Each case gets a fresh instance. Use `hsllmtest test --metrics custom:strict` for the built-in native ExactMatchMetric example. Factories configure their own judge and thresholds. Custom metrics may incur charges.
 
-## Development and releases
+For specialized inputs such as conversations, construct the native DeepEval test case and metric in a Python spec and call `assert hsllmtest.measure(metric, native_case).passed`. This helper requires a synchronous metric with a numeric score, threshold and verdict. The JSON suite runner handles single-turn text. It cannot infer tool calls or conversation traces from an answer.
 
-In the source repository run `python -m pip install '.[test]'` and `python -m pytest -q`. For a release, merge a version bump in pyproject.toml and push the matching tag separately, for example `git tag v0.1.1 && git push origin v0.1.1`. GitHub Actions tests the project, validates the distributions, runs the installed CLI from a clean directory and publishes through PyPI Trusted Publishing.
+## Reports and CI
+
+* **results/index.html** opens locally. Filter by outcome or search questions, answers and reasons. Failures appear first. Each suite case includes expected and actual answers, evidence, duration and per-check verdicts.
+* **results/run.json** contains the same run data. Add `--include-docs` to include raw retrieved chunks in the detailed reports.
+* **report.html** and **results.xml** are the pytest HTML and JUnit reports, including custom specs. Metrics from standalone assertions appear as test outcomes. The generated assess fixture adds detailed metric rows.
+* Run `hsllmtest test -q` in CI and archive the outputs before running another suite. Reports are overwritten and may contain sensitive content, including answers, quotes and tracebacks. Use a single pytest process for the detailed report.
+
+## Development and publishing
+
+Install `pip install '.[test]'` in a checkout and run `python -m pytest -q`. Push a matching version tag separately after merging a version bump. GitHub Actions tests Python 3.11 and 3.12, verifies a clean install and publishes via PyPI Trusted Publishing.
+
+## Which package do I need?
+
+| Task | Package | Use it to |
+| --- | --- | --- |
+| Split documents | [`hschunk`](https://pypi.org/project/hschunk/) | Turn a file into text chunks for indexing |
+| Ask a document | [`hsrag`](https://pypi.org/project/hsrag/) | Get an answer, quote and retrieved chunks |
+| Draft test cases | [`hsgolden`](https://pypi.org/project/hsgolden/) | Prepare questions and reference answers for review |
+| Measure retrieval | [`hsrank`](https://pypi.org/project/hsrank/) | Check the order and coverage of retrieved IDs |
+| Check an answer | [`hseval`](https://pypi.org/project/hseval/) | Verify a response inside your Python code |
+| Run a test suite | [`hsllmtest`](https://pypi.org/project/hsllmtest/) | Connect a system, run cases and inspect failures |

@@ -1,11 +1,14 @@
 # My LLM tests
 
-Run `hsllmtest test` here for two offline examples. Open `report.html` to inspect the results.
+Run `hsllmtest test` for two local cases or `hsllmtest test --target replay` for an intentional failure. Open `results/index.html` to compare the expected and actual answers.
 
-* Edit `adapters.py` to match your service. Set RAG_URL and run `hsllmtest test --target api`.
-* For a custom model, create `custom.py` with an `ask(question)` function. Run `hsllmtest test --target custom --answers-only` for text replies.
-* Add tests to `specs/`. Use `from hsllmtest import expect` for assertions.
-* Run `hsllmtest generate data/policy.txt --count 2` to try local generation. Review draft.json before replacing data/golden.json.
-* In CI, install with `pip install -r requirements.txt` and run `hsllmtest test`. Reports can contain document data and model responses.
+* **Cases** live in data/*.json. Give each new case a stable id, question, answer and optional tags.
+* **Suites** in suites.json select a file, cases and metrics. Try `hsllmtest test --suite smoke` or list options with `hsllmtest metrics`.
+* **Integrations** live in adapters.py. For an HTTP service, set RAG_URL and use `hsllmtest test --target api`. For Python, expose an ask(question) function in custom.py and use `--target custom`. For text-only answers add `--answers-only`.
+* **Providers** use `pip install 'hsllmtest[all]'` and a provider API key. Try `hsllmtest test --target openai --model MODEL_ID` or `--target gemini --model MODEL_ID`. Both default to the chat suite.
+* **Judges** are optional. Use `hsllmtest test --suite quality --judge gemini:MODEL_ID` with a RAG target that supplies retrieved documents. Model and judge calls may cost money and transmit text.
+* **Custom tests** go in specs/. Import expect from hsllmtest. Add DeepEval metric factories in metric_registry.py.
+* **New data** starts with `hsllmtest generate policy.pdf --count 10`. Review draft.json before adopting it.
+* **CI** runs `hsllmtest test` after installing requirements.txt. Preserve results/, report.html and results.xml as appropriate. Treat reports as sensitive.
 
-See the [HSLLMTest guide](https://github.com/harshasuraweera/hsllmtest) for more options.
+See [HSLLMTest](https://github.com/harshasuraweera/hsllmtest) for examples.

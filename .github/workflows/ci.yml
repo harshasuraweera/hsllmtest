@@ -17,9 +17,9 @@ jobs:
       matrix:
         python: ["3.11", "3.12"]
     env:
-      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
-      DEEPEVAL_NO_INSPECT_PROMPT: "1"
       ANONYMIZED_TELEMETRY: "False"
+      DEEPEVAL_NO_INSPECT_PROMPT: "1"
+      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,6 +62,9 @@ jobs:
           hsllmtest test -q
           test -s report.html
           test -s results.xml
+          test -s results/index.html
+          test -s results/run.json
+          hsllmtest test --suite smoke -q
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distributions

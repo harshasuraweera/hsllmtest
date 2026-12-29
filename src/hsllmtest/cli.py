@@ -11,7 +11,11 @@ PROJECT = {
     "adapters.py": "adapters.py.tmpl",
     "conftest.py": "conftest.py.tmpl",
     "pytest.ini": "pytest.ini.tmpl",
+    "metric_registry.py": "metric_registry.py.tmpl",
+    "suites.json": "suites.json.tmpl",
     "specs/test_golden.py": "test_golden.py.tmpl",
+    "data/chat.json": "chat.json.tmpl",
+    "data/responses.json": "responses.json.tmpl",
     "data/policy.txt": "policy.txt.tmpl",
     "data/golden.json": "golden.json.tmpl",
     "requirements.txt": "requirements.txt.tmpl",
@@ -64,15 +68,40 @@ def main(argv=None):
         "test", help="Run the project's pytest suite and forward pytest options"
     )
     commands.add_parser("generate", help="Draft golden cases from a document")
+    commands.add_parser("metrics", help="List checks, presets and required inputs")
+    commands.add_parser("suites", help="List suites in the current project")
     if args and args[0] == "test":
         if not Path("pytest.ini").is_file() or not Path("conftest.py").is_file():
             parser.error("Run hsllmtest init first or change to the project folder.")
-        return subprocess.call([sys.executable, "-m", "pytest", *args[1:]])
+        return subprocess.call(
+            [sys.executable, "-m", "pytest", "-p", "no:deepeval", *args[1:]]
+        )
     if args and args[0] == "generate":
         from .generate import main as generate
 
         return generate(args[1:])
     parsed = parser.parse_args(args)
+    if parsed.command == "metrics":
+        from .metrics import GROUPS, METRICS
+
+        for name, (cls, needs, limit) in METRICS.items():
+            print(f"{name:22} {cls or 'local':30} {needs or '-':16} {limit}")
+        for name, names in GROUPS.items():
+            print(name, "=", ", ".join(names))
+        return 0
+    if parsed.command == "suites":
+        import json
+
+        try:
+            print(
+                json.dumps(
+                    json.loads(Path("suites.json").read_text(encoding="utf-8")),
+                    indent=2,
+                )
+            )
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        return 0
     try:
         init(parsed.directory)
     except OSError as error:

@@ -1,8 +1,6 @@
-from hsllmtest import expect
+"""One test per selected question. One call to the system per test."""
 
 
-def test_golden_answer(ask, golden, pytestconfig):
+def test_golden_answer(ask, golden, assess):
     reply = ask(golden.question)
-    expect(reply).to_answer(golden.answer)
-    if not pytestconfig.getoption("--answers-only"):
-        expect(reply).to_have_evidence(golden.question)
+    assess(reply)
