@@ -1,8 +1,8 @@
 import httpx
 import pytest
-
 from adapters import api, demo
-from assertions import expect
+
+from hsllmtest import expect
 
 
 def test_string():

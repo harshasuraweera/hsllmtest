@@ -1,0 +1,80 @@
+"""Command line interface for creating and running an editable test project."""
+
+import argparse
+import subprocess
+import sys
+from importlib.metadata import version
+from importlib.resources import files
+from pathlib import Path
+
+PROJECT = {
+    "adapters.py": "adapters.py.tmpl",
+    "conftest.py": "conftest.py.tmpl",
+    "pytest.ini": "pytest.ini.tmpl",
+    "specs/test_golden.py": "test_golden.py.tmpl",
+    "data/policy.txt": "policy.txt.tmpl",
+    "data/golden.json": "golden.json.tmpl",
+    "requirements.txt": "requirements.txt.tmpl",
+    "README.md": "README.md.tmpl",
+    ".gitignore": "gitignore.tmpl",
+}
+
+
+def init(directory):
+    root = Path(directory).expanduser()
+    templates = files("hsllmtest").joinpath("templates")
+    pending = {}
+    for name, template in PROJECT.items():
+        dest = root / name
+        if dest.is_symlink() or dest.exists():
+            if name == ".gitignore" and dest.is_file() and not dest.is_symlink():
+                continue
+            raise FileExistsError(
+                f"{dest} already exists. Use hsllmtest init NEW_FOLDER."
+            )
+        if dest.parent.is_symlink() or (
+            dest.parent.exists() and not dest.parent.is_dir()
+        ):
+            raise FileExistsError(f"Cannot create project files under {dest.parent}")
+        pending[dest] = templates.joinpath(template).read_bytes()
+    for dest, data in pending.items():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as output:
+            output.write(data)
+    print(f"Created HSLLMTest project in {root.resolve()}")
+    if root.resolve() != Path.cwd():
+        print(f'  cd "{root}"')
+    print("  hsllmtest test")
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    parser = argparse.ArgumentParser(
+        prog="hsllmtest", description="Create and run LLM and RAG regression tests."
+    )
+    parser.add_argument(
+        "--version", action="version", version="%(prog)s " + version("hsllmtest")
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser(
+        "init", help="Create an editable project in this directory or a new folder"
+    )
+    create.add_argument("directory", nargs="?", default=".")
+    commands.add_parser(
+        "test", help="Run the project's pytest suite and forward pytest options"
+    )
+    commands.add_parser("generate", help="Draft golden cases from a document")
+    if args and args[0] == "test":
+        if not Path("pytest.ini").is_file() or not Path("conftest.py").is_file():
+            parser.error("Run hsllmtest init first or change to the project folder.")
+        return subprocess.call([sys.executable, "-m", "pytest", *args[1:]])
+    if args and args[0] == "generate":
+        from .generate import main as generate
+
+        return generate(args[1:])
+    parsed = parser.parse_args(args)
+    try:
+        init(parsed.directory)
+    except OSError as error:
+        parser.error(str(error))
+    return 0

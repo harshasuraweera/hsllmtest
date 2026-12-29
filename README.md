@@ -1,26 +1,45 @@
 # HSLLMTest
 
-A pytest starter project for LLM and RAG regression testing. Change one adapter when a service changes, keep reviewed cases in JSON and reuse the same assertions. The fixture and assertion style is inspired by Playwright. No browser is required.
+Generate an editable pytest project for testing LLM and RAG applications. Run reviewed questions against different systems with one adapter per integration. No browser or API key is needed for the demo.
 
-## Run the offline demo
+[PyPI](https://pypi.org/project/hsllmtest/) · [GitHub](https://github.com/harshasuraweera/hsllmtest) · [Workflow](https://github.com/harshasuraweera/hsllmtest/actions/workflows/ci.yml)
+
+## Quick start
+
+Use Python 3.11+ in an empty project directory.
 
 ```sh
-git clone https://github.com/harshasuraweera/hsllmtest.git
-cd hsllmtest
-python -m pip install -r requirements.txt
-python -m pytest
+pip install hsllmtest
+hsllmtest init
+hsllmtest test
 ```
 
-Use Python 3.11+. Open `report.html` or consume `results.xml` in CI. The demo uses a fictional text policy and a deterministic stand-in. Change 14 to 30 in a local copy of `data/policy.txt` to see one failing case. Keep the golden file unchanged.
+Expect two passing tests. Open `report.html` for the results or use `results.xml` in CI. To see one failure, change 14 to 30 in the fictional `data/policy.txt` while keeping the reviewed answers fixed.
+
+Use `hsllmtest init my-tests` to create a folder and then `cd my-tests`. Initialization preserves an existing .gitignore and stops on other template conflicts. If the console script is outside PATH, use `python -m hsllmtest` with the same commands.
+
+```text
+my-tests/
+├── adapters.py             # Connect your application here
+├── conftest.py             # Session fixture and case loading
+├── data/
+│   ├── golden.json         # Reviewed reference answers
+│   └── policy.txt          # Fictional source
+├── specs/test_golden.py    # One test per question
+├── pytest.ini              # Reports and discovery
+├── requirements.txt
+├── .gitignore
+└── README.md
+```
 
 ## Switch systems
 
 | Target | Run | Setup |
 | --- | --- | --- |
-| Offline | `python -m pytest` | No key |
-| HTTP | `python -m pytest --target api` | Set RAG_URL and optionally RAG_TOKEN for HTTPS |
-| HSRag | `python -m pytest --target hsrag` | Install hsrag, set GOOGLE_API_KEY and optionally RAG_FILE |
-| Python | `python -m pytest --target custom` | Define a synchronous ask(question) in custom.py |
+| Offline | `hsllmtest test` | No key |
+| HTTP | `hsllmtest test --target api` | Set RAG_URL and optionally RAG_TOKEN for HTTPS |
+| HSRag | `hsllmtest test --target hsrag` | Install `hsllmtest[rag]`, set GOOGLE_API_KEY and optionally RAG_FILE |
+| Python | `hsllmtest test --target custom` | Define a synchronous ask(question) in custom.py |
 
 HTTP sends a JSON object with a question field. Return JSON with an answer, evidence and docs, for example
 
@@ -44,17 +63,17 @@ Only questions are passed to the system. Give it access to the underlying docume
 ## Maintain the test suite
 
 ```sh
-python generate.py policy.pdf --count 10
+hsllmtest generate policy.pdf --count 10
 # Review the questions, quotes and expected answers in draft.json first.
-python -m pytest --target api --golden draft.json
+hsllmtest test --target api --golden draft.json
 ```
 
-Save the reviewed cases as `data/golden.json` to make them the default. Generate once per policy revision. To draft natural-language questions install `hsgolden[gemini]`, set GOOGLE_API_KEY and add `--gemini` to generation.
+Save the reviewed cases as `data/golden.json` to make them the default. Generate once per policy revision. To draft natural-language questions install `hsllmtest[gemini]`, set GOOGLE_API_KEY and add `--gemini` to generation.
 
 Add custom specifications in `specs/test_*.py`. Each test gets the same session-scoped connection. Assertions reuse the captured response.
 
 ```python
-from assertions import expect
+from hsllmtest import expect
 
 
 def test_leave(ask):
@@ -63,6 +82,10 @@ def test_leave(ask):
     expect(reply).to_contain("14 days").to_have_evidence(question)
 ```
 
-The built-in golden spec compares the whole answer ignoring case and whitespace. Evidence checks require a literal substring in one returned chunk. Neither check establishes semantic correctness. Use `--answers-only` for the built-in spec to skip evidence checks. Run `python -m pytest checks specs` to include framework tests.
+The built-in golden spec compares the whole answer ignoring case and whitespace. Evidence checks require a literal substring in one returned chunk. Neither check establishes semantic correctness. Use `--answers-only` for the built-in spec to skip evidence checks. Pass pytest flags such as `hsllmtest test -k case-1 -v` to filter tests. The CLI returns pytest's exit code.
 
 [HSGolden](https://pypi.org/project/hsgolden/) generates the dataset and [HSEval](https://pypi.org/project/hseval/) checks the retrieved evidence.
+
+## Development and releases
+
+In the source repository run `python -m pip install '.[test]'` and `python -m pytest -q`. For a release, merge a version bump in pyproject.toml and push the matching tag separately, for example `git tag v0.1.1 && git push origin v0.1.1`. GitHub Actions tests the project, validates the distributions, runs the installed CLI from a clean directory and publishes through PyPI Trusted Publishing.

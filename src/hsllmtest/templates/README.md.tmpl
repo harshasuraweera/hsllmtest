@@ -1,0 +1,11 @@
+# My LLM tests
+
+Run `hsllmtest test` here for two offline examples. Open `report.html` to inspect the results.
+
+* Edit `adapters.py` to match your service. Set RAG_URL and run `hsllmtest test --target api`.
+* For a custom model, create `custom.py` with an `ask(question)` function. Run `hsllmtest test --target custom --answers-only` for text replies.
+* Add tests to `specs/`. Use `from hsllmtest import expect` for assertions.
+* Run `hsllmtest generate data/policy.txt --count 2` to try local generation. Review draft.json before replacing data/golden.json.
+* In CI, install with `pip install -r requirements.txt` and run `hsllmtest test`. Reports can contain document data and model responses.
+
+See the [HSLLMTest guide](https://github.com/harshasuraweera/hsllmtest) for more options.

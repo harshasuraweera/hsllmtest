@@ -1,5 +1,1 @@
-pytest>=8,<10
-pytest-html>=4,<5
-hsgolden>=0.1,<0.2
-hseval>=0.1,<0.2
-httpx>=0.27,<1
+.[test]

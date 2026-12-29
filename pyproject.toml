@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hsllmtest"
+version = "0.1.0"
+authors = [{name = "Harsha Suraweera"}]
+description = "Scaffold and run pytest suites for LLM and RAG applications with golden cases and evidence assertions."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pytest>=8,<10", "pytest-html>=4,<5", "hsgolden>=0.1,<0.2", "hseval>=0.1,<0.2", "httpx>=0.27,<1"]
+
+[project.scripts]
+hsllmtest = "hsllmtest.cli:main"
+
+[project.optional-dependencies]
+rag = ["hsrag>=0.1,<0.2"]
+gemini = ["hsgolden[gemini]>=0.1,<0.2"]
+test = ["pytest>=8,<10"]
+
+[project.urls]
+Homepage = "https://github.com/harshasuraweera/hsllmtest"
+Repository = "https://github.com/harshasuraweera/hsllmtest"
+Issues = "https://github.com/harshasuraweera/hsllmtest/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+hsllmtest = ["templates/*.tmpl"]
+
+[tool.pytest.ini_options]
+testpaths = ["checks"]
