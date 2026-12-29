@@ -61,6 +61,11 @@ def main(argv=None):
     )
     commands = parser.add_subparsers(dest="command", required=True)
     diff = commands.add_parser("compare", help="Compare saved run.json files")
+    diff.add_argument(
+        "--allure",
+        action="store_true",
+        help="Also build allure.html via npx (downloads Allure 3)",
+    )
     diff.add_argument("runs", nargs="+", metavar="LABEL=PATH")
     diff.add_argument("-o", "--output", default="results/comparison.html")
     diff.add_argument("--title", default="Run comparison")
@@ -89,10 +94,12 @@ def main(argv=None):
         from .compare import compare
 
         try:
-            compare(parsed.runs, parsed.output, parsed.title)
+            compare(parsed.runs, parsed.output, parsed.title, allure=parsed.allure)
         except (ValueError, KeyError, TypeError, OSError) as exc:
             parser.error(str(exc))
         print("Comparison saved to", parsed.output)
+        if parsed.allure:
+            print("Allure saved to", Path(parsed.output).with_name("allure.html"))
         return 0
     if parsed.command == "metrics":
         from .metrics import GROUPS, METRICS

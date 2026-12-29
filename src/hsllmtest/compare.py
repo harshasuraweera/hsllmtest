@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 from statistics import mean
 from .report import esc
+from . import dashboard
 
 HELP = {
     "faithfulness": "Does the retrieved text support the answer?",
@@ -38,16 +39,21 @@ def read(path):
     return data["run"], rows
 
 
-def compare(inputs, output, title="Run comparison"):
+def compare(inputs, output, title="Run comparison", *, allure=False):
     if len(inputs) < 2:
         raise ValueError("Provide at least two runs")
+    companion = Path(output).with_name("allure.html")
+    if allure and companion.resolve() == Path(output).resolve():
+        raise ValueError("Choose a dashboard filename other than allure.html")
     labels = []
     groups = []
     for item in inputs:
         label, sep, path = item.partition("=")
         if not sep or not label or label in labels:
             raise ValueError("Use distinct LABEL=path arguments")
-        if Path(path).resolve() == Path(output).resolve():
+        if Path(path).resolve() == Path(output).resolve() or (
+            allure and Path(path).resolve() == companion.resolve()
+        ):
             raise ValueError("Output would overwrite input")
         meta, rows = read(path)
         if groups and rows.keys() != groups[0].keys():
@@ -65,9 +71,11 @@ def compare(inputs, output, title="Run comparison"):
         dict.fromkeys(m for g in groups for r in g.values() for m in r["metrics"])
     )
     html = (
-        STYLE
+        STYLE.replace("</style>", dashboard.CSS + "</style>")
         + f"<main><header>HSLLMTEST &nbsp; / &nbsp; COMPARISON</header><h1>{esc(title)}</h1><p>{n} matched cases · {len(groups)} runs · {len(names)} metrics</p>"
     )
+
+    html += dashboard.cards(labels, groups)
 
     def line(label, cells, hint=""):
         return (
@@ -101,16 +109,21 @@ def compare(inputs, output, title="Run comparison"):
         )
     for name in names:
         cells = []
+        averages = []
         for g in groups:
             scores = [r["metrics"][name] for r in g.values() if name in r["metrics"]]
             if len(scores) != n:
                 cells.append(f"Incomplete · {len(scores)}/{n} scored")
                 continue
             avg = mean(s["score"] for s in scores)
+            averages.append(avg)
             cells.append(
                 f'<b>{avg:.2%}</b><progress max="1" value="{avg}"></progress><small>{sum(s["passed"] for s in scores)}/{n} passed</small>'
             )
-        html += line(name.replace("_", " ").capitalize(), cells, HELP.get(name, ""))
+        hint = HELP.get(name, "")
+        if len(averages) == len(groups):
+            hint += f" Change: {(averages[-1] - averages[0]) * 100:+.2f} pp"
+        html += line(name.replace("_", " ").capitalize(), cells, hint)
     if all("chunks" in r for g in groups for r in g.values()):
         html += line(
             "Retrieved characters",
@@ -121,8 +134,7 @@ def compare(inputs, output, title="Run comparison"):
             "Average per question",
         )
     html += "</tbody></table></section><p>Bars show mean scores. Pass counts use each run’s own thresholds. Expand the checks below for verdicts and reasons.</p><h2>Inspect a question</h2>"
-    for i, key in enumerate(first):
-        html += f'<button aria-pressed="{str(i == 0).lower()}" onclick="choose({i})">{esc(key)}</button>'
+    html += dashboard.cases(labels, groups)
     for i, (key, base) in enumerate(first.items()):
         html += f"""<div class="case" {"" if not i else "hidden"}><h3>{esc(base["question"])}</h3><p>Expected · {esc(base.get("expected"))}</p><div class="grid">"""
         for label, g in zip(labels, groups):
@@ -138,18 +150,30 @@ def compare(inputs, output, title="Run comparison"):
                 html += "<p>" + esc(r["error"]) + "</p>"
             if r.get("chunks"):
                 html += (
-                    f"<details><summary>Retrieved passages ({len(r['chunks'])})</summary>"
+                    f"<details open><summary>Retrieved passages ({len(r['chunks'])})</summary>"
                     + "".join(
-                        "<blockquote>" + esc(t) + "</blockquote>" for t in r["chunks"]
+                        "<blockquote>"
+                        + (
+                            esc(t).replace(
+                                esc(r["evidence"]),
+                                "<mark>" + esc(r["evidence"]) + "</mark>",
+                            )
+                            if r.get("evidence")
+                            else esc(t)
+                        )
+                        + "</blockquote>"
+                        for t in r["chunks"]
                     )
                     + "</details>"
                 )
             html += "</article>"
         html += "</div></div>"
-    html += '</main><script>function choose(i){document.querySelectorAll(".case").forEach((x,j)=>x.hidden=i!==j);document.querySelectorAll("button").forEach((x,j)=>x.setAttribute("aria-pressed",String(i===j)))}</script></html>'
+    html += dashboard.SCRIPT
     dest = Path(output)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(html, encoding="utf-8")
+    if allure:
+        dashboard.export_allure(labels, groups, title, companion)
 
 
 STYLE = """<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>HSLLMTest comparison</title><style>

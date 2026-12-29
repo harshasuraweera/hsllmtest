@@ -22,7 +22,7 @@ hsllmtest test --target replay
 
 One failure is intentional. The answer says 30 days while the retrieved document says 14. The evidence check passes because the quote is genuine. The exact answer check catches the error.
 
-**Upgrading from 0.1** — Existing files are preserved. Run `hsllmtest init new-suite` in the parent directory and move your reviewed cases and custom adapters into the new structure. Keep the new conftest.py and generated spec to enable the suite options. Reapply custom specs using `from hsllmtest import expect`. Update old requirements pins to `hsllmtest~=0.3.0`.
+**Upgrading from 0.1** — Existing files are preserved. Run `hsllmtest init new-suite` in the parent directory and move your reviewed cases and custom adapters into the new structure. Keep the new conftest.py and generated spec to enable the suite options. Reapply custom specs using `from hsllmtest import expect`. Update old requirements pins to `hsllmtest~=0.4.0`.
 
 ## Connect your application
 
@@ -133,7 +133,7 @@ For specialized inputs such as conversations, construct the native DeepEval test
 
 * **results/index.html** opens locally. Filter by outcome or search questions, answers and reasons. Failures appear first. Each suite case includes expected and actual answers, evidence, duration and per-check verdicts.
 * **results/run.json** contains the same run data. Add `--include-docs` to include raw retrieved chunks in the detailed reports.
-* **report.html** and **results.xml** are the pytest HTML and JUnit reports, including custom specs. Metrics from standalone assertions appear as test outcomes. The generated assess fixture adds detailed metric rows.
+* **report.html** is the pytest HTML report, including custom specs. Metrics from standalone assertions appear as test outcomes. The generated assess fixture adds detailed metric rows.
 * Run `hsllmtest test -q` in CI and archive the outputs before running another suite. Reports are overwritten and may contain sensitive content, including answers, quotes and tracebacks. Use a single pytest process for the detailed report.
 
 ## Development and publishing
@@ -164,3 +164,15 @@ hsllmtest compare Baseline=baseline.json Replay=results/run.json
 ```
 
 Open **results/comparison.html** to compare mean scores, pass counts, answers and judge explanations. Select a case ID to inspect its evidence. Use --title and -o to customize the heading and destination. Comparison runs locally and accepts saved 0.2 reports. Match case IDs, questions and reference answers. Duplicate or unscored cases stop comparison. A missing metric is marked incomplete. Scores use a 0–1 scale. Compare runs with the same judge and thresholds for a controlled experiment.
+
+## Dashboard and Allure
+
+```sh
+hsllmtest compare Before=before.json After=after.json --allure
+```
+
+Use saved run.json files from two or more runs. Open **results/comparison.html** for pass rates, score changes in percentage points, search, fixed cases and regressions. Use --include-docs when collecting results for highlighted passages. Reports can contain private responses.
+
+The optional --allure flag also writes **results/allure.html** beside the dashboard. It uses npx to install and run Allure 3.34.1 and needs a compatible Node.js installation and initial npm access. Allure combines the runs as separate suites. Omit the flag to build the dashboard with Python alone.
+
+Existing projects keep their own pytest.ini. To remove legacy XML output, delete the XML option from addopts. New projects produce HTML and JSON by default.

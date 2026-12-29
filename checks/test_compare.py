@@ -34,3 +34,39 @@ def test_compare(tmp_path):
     second.write_text(json.dumps(data))
     with pytest.raises(SystemExit):
         main(args)
+
+
+def test_dashboard_allure(tmp_path, monkeypatch):
+    from hsllmtest import dashboard
+
+    def render(args, cwd):
+        raw = list((cwd / "allure-results").glob("*.json"))
+        assert len(raw) == 2
+        assert {json.loads(p.read_text())["status"] for p in raw} == {
+            "failed",
+            "passed",
+        }
+        (cwd / "report").mkdir()
+        (cwd / "report/index.html").write_text("ok")
+        return type("Process", (), {"returncode": 0})
+
+    monkeypatch.setattr(dashboard.shutil, "which", lambda _: "npx")
+    monkeypatch.setattr(dashboard.subprocess, "run", render)
+    runs = []
+    for label, passed in [("before", False), ("after", True)]:
+        row = dict(
+            id="A",
+            question="Why?",
+            status="passed" if passed else "failed",
+            evidence="<x>",
+            chunks=["<x>"],
+            scores=[dict(name="exact", passed=passed, threshold=1, score=int(passed))],
+        )
+        path = tmp_path / (label + ".json")
+        path.write_text(json.dumps(dict(run={}, cases=[row])))
+        runs.append(label + "=" + str(path))
+    page = tmp_path / "index.html"
+    main(["compare", *runs, "--allure", "-o", str(page)])
+    assert (tmp_path / "allure.html").read_text() == "ok"
+    assert 'data-change="fixed"' in page.read_text()
+    assert "<mark>&lt;x&gt;</mark>" in page.read_text()

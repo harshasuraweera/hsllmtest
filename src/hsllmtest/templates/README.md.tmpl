@@ -9,7 +9,7 @@ Run `hsllmtest test` for two local cases or `hsllmtest test --target replay` for
 * **Judges** are optional. Use `hsllmtest test --suite quality --judge gemini:MODEL_ID` with a RAG target that supplies retrieved documents. Model and judge calls may cost money and transmit text.
 * **Custom tests** go in specs/. Import expect from hsllmtest. Add DeepEval metric factories in metric_registry.py.
 * **New data** starts with `hsllmtest generate policy.pdf --count 10`. Review draft.json before adopting it.
-* **CI** runs `hsllmtest test` after installing requirements.txt. Preserve results/, report.html and results.xml as appropriate. Treat reports as sensitive.
+* **CI** runs `hsllmtest test` after installing requirements.txt. Preserve results/ and report.html as appropriate. Treat reports as sensitive.
 
 See [HSLLMTest](https://github.com/harshasuraweera/hsllmtest) for examples.
 
@@ -26,3 +26,15 @@ hsllmtest compare Baseline=baseline.json Replay=results/run.json
 ```
 
 Open **results/comparison.html** to compare mean scores, pass counts, answers and judge explanations. Select a case ID to inspect its evidence. Use --title and -o to customize the heading and destination. Comparison runs locally and accepts saved 0.2 reports. Match case IDs, questions and reference answers. Duplicate or unscored cases stop comparison. A missing metric is marked incomplete. Scores use a 0–1 scale. Compare runs with the same judge and thresholds for a controlled experiment.
+
+## Dashboard and Allure
+
+```sh
+hsllmtest compare Before=before.json After=after.json --allure
+```
+
+Use saved run.json files from two or more runs. Open **results/comparison.html** for pass rates, score changes in percentage points, search, fixed cases and regressions. Use --include-docs when collecting results for highlighted passages. Reports can contain private responses.
+
+The optional --allure flag also writes **results/allure.html** beside the dashboard. It uses npx to install and run Allure 3.34.1 and needs a compatible Node.js installation and initial npm access. Allure combines the runs as separate suites. Omit the flag to build the dashboard with Python alone.
+
+Existing projects keep their own pytest.ini. To remove legacy XML output, delete the XML option from addopts. New projects produce HTML and JSON by default.

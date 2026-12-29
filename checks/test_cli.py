@@ -22,7 +22,7 @@ def test_init_and_test(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "2 passed" in result.stdout
     assert (tmp_path / "report.html").stat().st_size > 0
-    assert (tmp_path / "results.xml").exists()
+    assert not (tmp_path / "results.xml").exists()
     policy = tmp_path / "data/policy.txt"
     policy.write_text(policy.read_text().replace("14 days", "30 days"))
     assert run(tmp_path, "test", "-q").returncode == 1

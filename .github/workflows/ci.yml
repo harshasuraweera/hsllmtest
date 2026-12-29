@@ -61,7 +61,6 @@ jobs:
           cd smoke
           hsllmtest test -q
           test -s report.html
-          test -s results.xml
           test -s results/index.html
           test -s results/run.json
           hsllmtest test --suite smoke -q
