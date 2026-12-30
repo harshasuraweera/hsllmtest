@@ -1,5 +1,6 @@
 """Compare saved HSLLMTest results without calling the provider."""
 
+from .display import value as fmt, gate, sample_text, label as metric_label
 import json
 import math
 from pathlib import Path
@@ -8,12 +9,16 @@ from .report import esc
 from . import dashboard
 
 HELP = {
+    "correctness": "Semantic match to the reference using G-Eval.",
+    "latency": "Slowest application request per case.",
+    "cost": "Highest reported USD per request.",
+    "consistency": "Share in the largest answer group.",
     "faithfulness": "Does the retrieved text support the answer?",
     "answer_relevancy": "Does the answer address the question?",
     "context_relevancy": "How much retrieved information helps answer the question?",
     "exact": "Does the answer match the reference?",
     "evidence": "Does the quote appear in a retrieved passage?",
-    "hallucination": "Lower is better for this metric.",
+    "hallucination": "Agreement with trusted context. Higher is better in DeepEval 4.3.7.",
 }
 
 
@@ -118,12 +123,12 @@ def compare(inputs, output, title="Run comparison", *, allure=False):
             avg = mean(s["score"] for s in scores)
             averages.append(avg)
             cells.append(
-                f'<b>{avg:.2%}</b><progress max="1" value="{avg}"></progress><small>{sum(s["passed"] for s in scores)}/{n} passed</small>'
+                f'<b>{fmt(name, avg)}</b><progress max="1" value="{sum(s["passed"] for s in scores) / n}"></progress><small>{sum(s["passed"] for s in scores)}/{n} passed</small>'
             )
         hint = HELP.get(name, "")
-        if len(averages) == len(groups):
+        if len(averages) == len(groups) and name not in ("cost", "latency"):
             hint += f" Change: {(averages[-1] - averages[0]) * 100:+.2f} pp"
-        html += line(name.replace("_", " ").capitalize(), cells, hint)
+        html += line(metric_label(name).capitalize(), cells, hint)
     if all("chunks" in r for g in groups for r in g.values()):
         html += line(
             "Retrieved characters",
@@ -133,7 +138,7 @@ def compare(inputs, output, title="Run comparison", *, allure=False):
             ],
             "Average per question",
         )
-    html += "</tbody></table></section><p>Bars show mean scores. Pass counts use each run’s own thresholds. Expand the checks below for verdicts and reasons.</p><h2>Inspect a question</h2>"
+    html += "</tbody></table></section><p>Values show mean scores. Bars show pass rates. Pass counts use each run’s own thresholds. Expand the checks below for verdicts and reasons.</p><h2>Inspect a question</h2>"
     html += dashboard.cases(labels, groups)
     for i, (key, base) in enumerate(first.items()):
         html += f"""<div class="case" {"" if not i else "hidden"}><h3>{esc(base["question"])}</h3><p>Expected · {esc(base.get("expected"))}</p><div class="grid">"""
@@ -145,7 +150,15 @@ def compare(inputs, output, title="Run comparison", *, allure=False):
                 html += "<blockquote>" + esc(r["evidence"]) + "</blockquote>"
             for s in r["scores"]:
                 state = "passed" if s["passed"] else "failed"
-                html += f"""<details><summary class="{state}">{esc(s["name"].replace("_", " "))} · {s["score"]:.2%} · {state}</summary>Threshold {esc(s["threshold"])}<p>{esc(s.get("reason"))}</p></details>"""
+                html += f"""<details><summary class="{state}">{esc(metric_label(s["name"]))} · {fmt(s["name"], s["score"])} · {state}</summary>Threshold {gate(s["name"], s["threshold"])}<p>{esc(s.get("reason"))}</p></details>"""
+            if r.get("samples"):
+                html += (
+                    "<details><summary>Requests</summary><ol>"
+                    + "".join(
+                        "<li>" + esc(sample_text(t)) + "</li>" for t in r["samples"]
+                    )
+                    + "</ol></details>"
+                )
             if r.get("error") and r["error"] != "Failed":
                 html += "<p>" + esc(r["error"]) + "</p>"
             if r.get("chunks"):

@@ -4,6 +4,39 @@ Run the same tests against a Python RAG pipeline, an HTTP endpoint, OpenAI, Goog
 
 [PyPI](https://pypi.org/project/hsllmtest/) · [GitHub](https://github.com/harshasuraweera/hsllmtest) · [Builds](https://github.com/harshasuraweera/hsllmtest/actions/workflows/ci.yml)
 
+## Nine checks in one run
+
+Install the optional judge integration and set GOOGLE_API_KEY. From an initialized project:
+
+```sh
+pip install 'hsllmtest[deepeval]==0.5.0'
+hsllmtest test --suite full --judge gemini:gemini-3.5-flash-lite --allure
+```
+
+The starter target is local with zero application cost. The judge makes external, potentially paid calls. Use `--target custom` to test your application. Return answer, docs, evidence and cost_usd for each request. Add `--include-docs` only when sharing retrieved text is appropriate. Open results/index.html or results/allure.html. Allure requires npx and downloads Allure 3. Omit --allure for Python-only reporting. Rebuild saved reports without new model calls using `hsllmtest report results/run.json --allure`.
+
+| Metric | Default pass rule | Meaning |
+| --- | --- | --- |
+| context_precision | ≥ 70% | Relevant chunks rank higher |
+| context_recall | ≥ 70% | Retrieved text covers the reference |
+| faithfulness | ≥ 70% | Retrieved text supports the answer |
+| answer_relevancy | ≥ 70% | Response addresses the question |
+| correctness | ≥ 90% | DeepEval G-Eval compares meaning against the expected answer |
+| hallucination | ≥ 70% | DeepEval 4.3.7 scores agreement with trusted context. Higher is better |
+| latency | ≤ 3000 ms | Slowest timed application call, excluding evaluation |
+| cost | ≤ $0.01 | Most expensive application call in USD |
+| consistency | ≥ 90% | Fraction in the largest answer group across three calls |
+
+The first reply gets the six quality checks. Provide a reviewed answer and a trusted context array (or reference evidence quote). Each repeat contributes to latency, cost and consistency. Identical answers ignore whitespace and case. With a judge, different answers are grouped in order against the first answer of each group using G-Eval at 90%. Without a judge, consistency uses normalized equality. Additional semantic checks can incur charges.
+
+Set repeats and thresholds in suites.json or pass --repeats. To estimate application cost from input_tokens and output_tokens, supply a pricing object with input_per_million and output_per_million in USD. OpenAI Responses and Google GenAI token metadata are also supported. Explicit cost_usd takes precedence. Missing costs raise an error. Supply your own cost for caching, tools, embeddings or other billing rules. Judge charges are excluded.
+
+```json
+{"full":{"file":"data/golden.json","metrics":["full"],"repeats":3,"thresholds":{"latency":3000,"cost":0.01,"faithfulness":0.85}}}
+```
+
+For older projects use `assess.run(ask)` in your spec to capture timing and repeats, and add the full suite above. Single-call `assess(reply)` still works for quality checks.
+
 ## First run in an empty folder
 
 Python 3.11+. The demo needs no key.
@@ -22,7 +55,7 @@ hsllmtest test --target replay
 
 One failure is intentional. The answer says 30 days while the retrieved document says 14. The evidence check passes because the quote is genuine. The exact answer check catches the error.
 
-**Upgrading from 0.1** — Existing files are preserved. Run `hsllmtest init new-suite` in the parent directory and move your reviewed cases and custom adapters into the new structure. Keep the new conftest.py and generated spec to enable the suite options. Reapply custom specs using `from hsllmtest import expect`. Update old requirements pins to `hsllmtest~=0.4.0`.
+**Upgrading from 0.1** — Existing files are preserved. Run `hsllmtest init new-suite` in the parent directory and move your reviewed cases and custom adapters into the new structure. Keep the new conftest.py and generated spec to enable the suite options. Reapply custom specs using `from hsllmtest import expect`. Update old requirements pins to `hsllmtest~=0.5.0`.
 
 ## Connect your application
 
@@ -96,7 +129,7 @@ hsllmtest test --target custom --metrics rag --judge openai:MODEL_ID
 hsllmtest test --target api --suite quality --judge gemini:MODEL_ID
 ```
 
-The target answers the question once per case. The judge scores the captured result. Judges may make several paid calls and transmit text to a provider. Review provider and DeepEval settings before testing private data.
+The target normally answers once per case, except for repeats. The judge scores the captured result. Judges may make several paid calls and transmit text to a provider. Review provider and DeepEval settings before testing private data.
 
 | Selection | What runs | Required information |
 | --- | --- | --- |
@@ -108,7 +141,7 @@ The target answers the question once per case. The judge scores the captured res
 | hallucination | Contradiction against a reference context | A separate context array on the case |
 | summarization | DeepEval summarization | Source text as input and summary as output |
 
-Use individual names or presets. Quality adds context precision and recall to rag. Missing required fields fail the check. The judge verdict follows each metric's own threshold direction. Defaults are 0.7 for higher-is-better scores and 0.3 for lower-is-better scores. Reference quotes in the golden file never substitute for retrieved text.
+Use individual names or presets. Quality adds context precision and recall to rag. Missing required fields fail the check. The judge verdict follows each metric's own threshold direction. DeepEval 4.3.7 scores hallucination as agreement, bias as lack of bias and toxicity as lack of toxicity. Reference quotes in the golden file never substitute for retrieved text.
 
 ## Write assertions or extend DeepEval
 
@@ -163,7 +196,7 @@ hsllmtest test --target replay
 hsllmtest compare Baseline=baseline.json Replay=results/run.json
 ```
 
-Open **results/comparison.html** to compare mean scores, pass counts, answers and judge explanations. Select a case ID to inspect its evidence. Use --title and -o to customize the heading and destination. Comparison runs locally and accepts saved 0.2 reports. Match case IDs, questions and reference answers. Duplicate or unscored cases stop comparison. A missing metric is marked incomplete. Scores use a 0–1 scale. Compare runs with the same judge and thresholds for a controlled experiment.
+Open **results/comparison.html** to compare mean scores, pass counts, answers and judge explanations. Select a case ID to inspect its evidence. Use --title and -o to customize the heading and destination. Comparison runs locally and accepts saved 0.2 reports. Match case IDs, questions and reference answers. Duplicate or unscored cases stop comparison. A missing metric is marked incomplete. Quality scores use a 0–1 scale. Latency uses milliseconds and cost uses USD. Compare runs with the same judge and thresholds for a controlled experiment.
 
 ## Dashboard and Allure
 

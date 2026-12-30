@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hsllmtest"
-version = "0.4.0"
+version = "0.5.0"
 authors = [{name = "Harsha Suraweera"}]
 description = "Scaffold and run pytest suites for LLM and RAG applications with golden cases and evidence assertions."
 readme = "README.md"

@@ -18,7 +18,7 @@ def demo(question):
             return {
                 "answer": sentence.split(" of ")[0].split(" ", 2)[2],
                 "evidence": sentence,
-                "docs": [sentence],
+                "docs": [sentence], "cost_usd": 0.0,
             }
     return {"answer": "I don't know", "evidence": "", "docs": []}
 

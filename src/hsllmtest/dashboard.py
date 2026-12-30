@@ -1,5 +1,6 @@
 """Portable comparison components and optional Allure 3 renderer."""
 
+from .display import value as fmt, gate, sample_text, label as metric_label
 import json
 from pathlib import Path
 import shutil
@@ -76,9 +77,33 @@ def export_allure(labels, groups, title, dest):
                 for s in row["scores"]:
                     steps.append(
                         dict(
-                            name=f"{s['name']} · {s['score']:.2%} · threshold {s['threshold']:.2%}",
+                            name=f"{metric_label(s['name']).title()} · {fmt(s['name'], s['score'])} · {gate(s['name'], s['threshold'])}",
                             status="passed" if s["passed"] else "failed",
                             statusDetails=dict(message=s.get("reason") or ""),
+                        )
+                    )
+                for index, step in enumerate(steps):
+                    reason = step["statusDetails"]["message"]
+                    if reason:
+                        filename = f"{uid}-{index}-attachment.txt"
+                        (raw / filename).write_text(reason, encoding="utf-8")
+                        step["attachments"] = [
+                            dict(
+                                name="Evaluation reason",
+                                source=filename,
+                                type="text/plain",
+                            )
+                        ]
+                samples = row.get("samples", [])
+                if samples:
+                    steps.append(
+                        dict(
+                            name=f"Application requests ({len(samples)})",
+                            status="passed",
+                            steps=[
+                                dict(name=sample_text(sample), status="passed")
+                                for sample in samples
+                            ],
                         )
                     )
                 description = "\n\n".join(
@@ -87,6 +112,8 @@ def export_allure(labels, groups, title, dest):
                         for field in ("question", "expected", "answer", "evidence")
                     ]
                     + list(row.get("chunks", []))
+                    + [sample_text(s) for s in samples]
+                    + [row.get("note", "")]
                 )
                 result = dict(
                     uuid=uid,
@@ -96,7 +123,14 @@ def export_allure(labels, groups, title, dest):
                     description=description,
                     status=row["status"],
                     stage="finished",
-                    labels=[dict(name="suite", value=label)],
+                    labels=[
+                        dict(name="suite", value=label),
+                        dict(name="feature", value="RAG quality"),
+                        dict(name="severity", value="normal"),
+                    ],
+                    parameters=[dict(name="Requests", value=str(len(samples)))]
+                    if samples
+                    else [],
                     steps=steps,
                 )
                 if row["status"] == "failed":

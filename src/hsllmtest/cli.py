@@ -60,6 +60,11 @@ def main(argv=None):
         "--version", action="version", version="%(prog)s " + version("hsllmtest")
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    render = commands.add_parser("report", help="Rebuild reports from saved results")
+    render.add_argument("path", nargs="?", default="results/run.json")
+    render.add_argument(
+        "--allure", action="store_true", help="Also render official Allure HTML via npx"
+    )
     diff = commands.add_parser("compare", help="Compare saved run.json files")
     diff.add_argument(
         "--allure",
@@ -90,6 +95,15 @@ def main(argv=None):
 
         return generate(args[1:])
     parsed = parser.parse_args(args)
+    if parsed.command == "report":
+        from .report import rebuild
+
+        try:
+            rebuild(parsed.path, parsed.allure)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            parser.error(str(exc))
+        print("Reports saved in", Path(parsed.path).parent)
+        return 0
     if parsed.command == "compare":
         from .compare import compare
 

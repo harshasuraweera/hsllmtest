@@ -102,3 +102,15 @@ def test_tags(tmp_path):
     )
     assert result.returncode == 0, result.stderr + result.stdout
     assert "1 passed" in result.stdout
+
+
+def test_repeated_local(tmp_path):
+    init(tmp_path)
+    result = run(
+        tmp_path, "test", "--suite", "full", "--metrics", "consistency,cost,latency"
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    import json
+
+    rows = json.loads((tmp_path / "results/run.json").read_text())["cases"]
+    assert len(rows[0]["samples"]) == 3

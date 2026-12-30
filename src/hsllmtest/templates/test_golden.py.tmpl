@@ -1,6 +1,5 @@
-"""One test per selected question. One call to the system per test."""
+"""Capture application timing before invoking any judges."""
 
 
 def test_golden_answer(ask, golden, assess):
-    reply = ask(golden.question)
-    assess(reply)
+    assess.run(ask)

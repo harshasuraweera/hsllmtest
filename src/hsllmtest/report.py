@@ -1,5 +1,6 @@
 """A portable, escaped HTML summary and a matching machine-readable run."""
 
+from .display import value as fmt, gate, sample_text, label as metric_label
 import json
 from datetime import UTC, datetime
 from html import escape
@@ -28,7 +29,7 @@ def write_report(directory, rows, meta):
             totals.setdefault(m["name"], []).append(m)
             label = "passed" if m["passed"] else "failed"
             metrics.append(
-                f'<tr><td>{esc(m["name"])}</td><td class="{label}">{label}</td><td>{m["score"]:.2f}</td><td>{m["threshold"]:.2f}</td><td>{esc(m["reason"])}</td></tr>'
+                f'<tr><td>{esc(metric_label(m["name"]))}</td><td class="{label}">{label}</td><td>{fmt(m["name"], m["score"])}</td><td>{gate(m["name"], m["threshold"])}</td><td>{esc(m["reason"])}</td></tr>'
             )
         table = (
             "<table><thead><tr><th>Check</th><th>Result</th><th>Score</th><th>Threshold</th><th>Reason</th></tr></thead><tbody>"
@@ -41,12 +42,17 @@ def write_report(directory, rows, meta):
             f"<pre>Passage {i}\n{esc(t)}</pre>"
             for i, t in enumerate(r.get("chunks", []), 1)
         )
+        observations = "".join(
+            "<li>" + esc(sample_text(s)) + "</li>" for s in r.get("samples", [])
+        )
+        if observations:
+            chunks = "<b>Application requests</b><ol>" + observations + "</ol>" + chunks
         failure = (
             f'<p class="failed">{esc(r["error"])}</p>'
             if r.get("error") and (not metrics or r["error"] != "Failed")
             else ""
         )
-        duration = f"{esc(r['ms'])} ms" if r.get("ms") is not None else ""
+        duration = f"Test time · {esc(r['ms'])} ms" if r.get("ms") is not None else ""
         cards.append(f"""<details data-state="{state}" {"open" if state == "failed" else ""}><summary><b class="{state}">{state.upper()}</b> <code>{esc(r["id"])}</code> {esc(r["question"])} <time>{duration}</time></summary>
 <section>{failure}<div class="pair"><div>Expected<strong>{esc(r.get("expected"))}</strong></div><div>Actual<strong>{esc(r.get("answer"))}</strong></div></div>
 <p>Evidence · {esc(r.get("evidence") or "—")}</p><p>Reference · {esc(r.get("source") or "—")} &nbsp; Retrieved chunks · {esc(r.get("documents"))}</p>{table}{chunks}</section></details>""")
@@ -56,7 +62,8 @@ def write_report(directory, rows, meta):
     for name, values in totals.items():
         passed = sum(v["passed"] for v in values)
         avg = sum(v["score"] for v in values) / len(values)
-        bars += f'<div>{esc(name.replace("_", " "))} <b>{avg:.2%}</b><progress max="1" value="{avg}"></progress><small>{passed}/{len(values)} passed · {len(rows) - len(values)} unscored</small><p>{esc(HELP.get(name, ""))}</p></div>'
+        fraction = passed / len(values)
+        bars += f'<div>{esc(metric_label(name))} <b>{fmt(name, avg)}</b><progress max="1" value="{fraction}"></progress><small>{passed}/{len(values)} passed · {len(rows) - len(values)} unscored</small><p>{esc(HELP.get(name, ""))}</p></div>'
     status = (
         "Passed"
         if meta["exit"] == 0
@@ -64,11 +71,24 @@ def write_report(directory, rows, meta):
         if meta["exit"] == 1
         else "Incomplete"
     )
+    import math
+
+    samples = [s for row in rows for s in row.get("samples", [])]
+    summary = ""
+    if samples and all("latency_ms" in s for s in samples):
+        ms = sorted(s["latency_ms"] for s in samples)
+        summary = f"<h2>{len(ms)} application requests</h2><p>" + " · ".join(
+            f"P{q} {fmt('latency', ms[math.ceil(len(ms) * q / 100) - 1])}"
+            for q in (50, 95, 99)
+        )
+        if all("cost_usd" in s for s in samples):
+            summary += f" · Total {fmt('cost', sum(s['cost_usd'] for s in samples))}"
+        summary += "</p>"
     head = f"""<header>HSLLMTEST &nbsp; / &nbsp; RUN REPORT <time>{meta["time"]}</time></header>
 <h1>{esc(meta["suite"])} <small> / {status}</small></h1>
 <p>Target · {esc(meta.get("target"))} &nbsp; Model · {esc(meta.get("model"))} &nbsp; Judge · {esc(meta.get("judge"))}</p>
 <h2>{len(rows)} cases &nbsp; <span class="passed">{counts["passed"]} passed</span> &nbsp; <span class="failed">{counts["failed"]} failed</span> &nbsp; {counts["skipped"]} skipped</h2>
-<h2>Mean scores by check</h2><p>Each bar averages scored cases. Open a question below to see thresholds, reasons and evidence.</p><div class="bars">{bars}</div>"""
+{summary}<p>{esc(meta.get("note", ""))}</p><h2>Mean scores by check</h2><p>Values average case scores. Bars show pass rates. Latency and cost use the slowest and most expensive request per case. Open a question below to see thresholds, reasons and evidence.</p><div class="bars">{bars}</div>"""
     html = (
         """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HSLLMTest run</title>
 <style>
@@ -93,3 +113,30 @@ q.oninput=state.onchange=filter;
 </script></html>"""
     )
     (directory / "index.html").write_text(html, encoding="utf-8")
+
+
+def rebuild(path, allure=False):
+    """Refresh HTML in the run directory without making model requests."""
+    from pathlib import Path
+    from .dashboard import export_allure
+
+    path = Path(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    directory = path.parent
+    if path.name != "run.json":
+        raise ValueError("Choose a saved run.json")
+    rows = data["cases"]
+    meta = data["run"]
+    # Keep the original JSON unchanged.
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as tmp:
+        write_report(Path(tmp), rows, dict(meta))
+        (directory / "index.html").write_bytes((Path(tmp) / "index.html").read_bytes())
+    if allure:
+        export_allure(
+            [meta["suite"]],
+            [{r["id"]: {**r, "scores": r.get("scores", [])} for r in rows}],
+            meta["suite"],
+            directory / "allure.html",
+        )
